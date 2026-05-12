@@ -1,0 +1,95 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/SlideSolo/repartners-tech-assignment/backend/internal/domain/packs"
+	"github.com/SlideSolo/repartners-tech-assignment/backend/internal/infrastructure/memory"
+	"github.com/SlideSolo/repartners-tech-assignment/backend/internal/transport/httpapi"
+)
+
+const (
+	defaultPackSizes = "250,500,1000,2000,5000"
+	defaultPort      = "8080"
+	shutdownTimeout  = 10 * time.Second
+)
+
+func main() {
+	initial, err := parsePackSizes(getEnv("PACK_SIZES", defaultPackSizes))
+	if err != nil {
+		log.Fatalf("invalid PACK_SIZES: %v", err)
+	}
+
+	repo, err := memory.NewPackSizeRepository(initial)
+	if err != nil {
+		log.Fatalf("repository init: %v", err)
+	}
+
+	router := httpapi.NewRouter(httpapi.NewHandler(repo))
+	addr := ":" + getEnv("PORT", defaultPort)
+	srv := &http.Server{
+		Addr:        addr,
+		Handler:     router,
+		ReadTimeout: 5 * time.Second,
+	}
+
+	go func() {
+		log.Printf("listening on %s", addr)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("server error: %v", err)
+		}
+	}()
+
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+	<-stop
+
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(ctx); err != nil {
+		log.Printf("shutdown error: %v", err)
+	}
+
+	log.Print("shutdown complete")
+}
+
+func getEnv(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+
+	return def
+}
+
+func parsePackSizes(raw string) ([]packs.PackSize, error) {
+	fields := strings.Split(raw, ",")
+	sizes := make([]packs.PackSize, 0, len(fields))
+
+	for _, f := range fields {
+		f = strings.TrimSpace(f)
+		if f == "" {
+			continue
+		}
+
+		n, err := strconv.Atoi(f)
+		if err != nil {
+			return nil, fmt.Errorf("pack size %q is not a number: %w", f, err)
+		}
+		s, err := packs.NewPackSize(n)
+		if err != nil {
+			return nil, err
+		}
+		sizes = append(sizes, s)
+	}
+	return sizes, nil
+}
