@@ -18,7 +18,7 @@ func newTestServer(t *testing.T) (*httptest.Server, *memory.PackSizeRepository) 
 	t.Helper()
 	repo, err := memory.NewPackSizeRepository([]packs.PackSize{250, 500, 1000, 2000, 5000})
 	require.NoError(t, err)
-	srv := httptest.NewServer(httpapi.NewRouter(httpapi.NewHandler(repo)))
+	srv := httptest.NewServer(httpapi.NewRouter(httpapi.NewHandler(repo), nil))
 	t.Cleanup(srv.Close)
 	return srv, repo
 }

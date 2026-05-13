@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -24,6 +26,9 @@ const (
 	shutdownTimeout  = 10 * time.Second
 )
 
+//go:embed all:web/dist
+var embeddedWeb embed.FS
+
 func main() {
 	initial, err := parsePackSizes(getEnv("PACK_SIZES", defaultPackSizes))
 	if err != nil {
@@ -35,7 +40,7 @@ func main() {
 		log.Fatalf("repository init: %v", err)
 	}
 
-	router := httpapi.NewRouter(httpapi.NewHandler(repo))
+	router := httpapi.NewRouter(httpapi.NewHandler(repo), webDistFS())
 	addr := ":" + getEnv("PORT", defaultPort)
 	srv := &http.Server{
 		Addr:        addr,
@@ -63,24 +68,36 @@ func main() {
 	log.Print("shutdown complete")
 }
 
+func webDistFS() fs.FS {
+	sub, err := fs.Sub(embeddedWeb, "web/dist")
+	if err != nil {
+		log.Printf("embedded web disabled: %v", err)
+		return nil
+	}
+
+	entries, err := fs.ReadDir(sub, ".")
+	if err != nil || len(entries) == 0 {
+		log.Println("embedded web disabled: web/dist is empty")
+		return nil
+	}
+	return sub
+}
+
 func getEnv(key, def string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
 	}
-
 	return def
 }
 
 func parsePackSizes(raw string) ([]packs.PackSize, error) {
 	fields := strings.Split(raw, ",")
 	sizes := make([]packs.PackSize, 0, len(fields))
-
 	for _, f := range fields {
 		f = strings.TrimSpace(f)
 		if f == "" {
 			continue
 		}
-
 		n, err := strconv.Atoi(f)
 		if err != nil {
 			return nil, fmt.Errorf("pack size %q is not a number: %w", f, err)
