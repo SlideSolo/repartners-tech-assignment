@@ -12,6 +12,8 @@ type Handler struct {
 	repo packs.PackSizeRepository
 }
 
+const maxRequestBody = 64 * 1024
+
 func NewHandler(repo packs.PackSizeRepository) *Handler {
 	return &Handler{repo: repo}
 }
@@ -24,7 +26,7 @@ func (h *Handler) GetPackSizes(w http.ResponseWriter, r *http.Request) {
 // PUT /api/pack-sizes
 func (h *Handler) UpdatePackSizes(w http.ResponseWriter, r *http.Request) {
 	var dto packSizesDTO
-	if err := json.NewDecoder(r.Body).Decode(&dto); err != nil {
+	if err := decodeJSON(w, r, &dto); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
@@ -40,7 +42,7 @@ func (h *Handler) UpdatePackSizes(w http.ResponseWriter, r *http.Request) {
 // POST api/calculate
 func (h *Handler) Calculate(w http.ResponseWriter, r *http.Request) {
 	var dto calculateRequestDTO
-	if err := json.NewDecoder(r.Body).Decode(&dto); err != nil {
+	if err := decodeJSON(w, r, &dto); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
@@ -73,11 +75,21 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 func statusForError(err error) int {
 	switch {
 	case errors.Is(err, packs.ErrOrderNegative),
+		errors.Is(err, packs.ErrOrderTooLarge),
 		errors.Is(err, packs.ErrPackSizeNotPositive),
+		errors.Is(err, packs.ErrPackSizeTooLarge),
 		errors.Is(err, packs.ErrEmptyPackSizes),
+		errors.Is(err, packs.ErrTooManyPackSizes),
 		errors.Is(err, packs.ErrDuplicatePackSize):
 		return http.StatusBadRequest
 	default:
 		return http.StatusInternalServerError
 	}
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBody)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	return dec.Decode(v)
 }

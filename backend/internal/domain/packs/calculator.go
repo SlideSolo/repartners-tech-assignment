@@ -6,7 +6,12 @@ import (
 	"slices"
 )
 
-var ErrOrderNegative = errors.New("order cannot be negative")
+var (
+	ErrOrderNegative = errors.New("order cannot be negative")
+	ErrOrderTooLarge = errors.New("order too large")
+)
+
+const MaxOrder = 1_000_000
 
 type PackCount struct {
 	Size  PackSize
@@ -23,6 +28,10 @@ type Result struct {
 func Calculate(order int, sizes []PackSize) (Result, error) {
 	if order < 0 {
 		return Result{}, fmt.Errorf("%w: got %d", ErrOrderNegative, order)
+	}
+
+	if order > MaxOrder {
+		return Result{}, fmt.Errorf("%w: got %d, max is %d", ErrOrderTooLarge, order, MaxOrder)
 	}
 
 	if err := ValidatePackSizes(sizes); err != nil {
