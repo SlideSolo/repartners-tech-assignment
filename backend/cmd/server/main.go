@@ -43,9 +43,12 @@ func main() {
 	router := httpapi.NewRouter(httpapi.NewHandler(repo), webDistFS())
 	addr := ":" + getEnv("PORT", defaultPort)
 	srv := &http.Server{
-		Addr:        addr,
-		Handler:     router,
-		ReadTimeout: 5 * time.Second,
+		Addr:              addr,
+		Handler:           router,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
 	go func() {

@@ -146,16 +146,67 @@ func TestCalculate_Errors(t *testing.T) {
 		_, err := Calculate(-1, []PackSize{250})
 		assert.ErrorIs(t, err, ErrOrderNegative)
 	})
+
 	t.Run("empty sizes", func(t *testing.T) {
 		_, err := Calculate(100, []PackSize{})
 		assert.ErrorIs(t, err, ErrEmptyPackSizes)
 	})
+
 	t.Run("duplicate sizes", func(t *testing.T) {
 		_, err := Calculate(100, []PackSize{250, 250})
 		assert.ErrorIs(t, err, ErrDuplicatePackSize)
 	})
+
 	t.Run("non-positive size", func(t *testing.T) {
 		_, err := Calculate(100, []PackSize{250, 0})
 		assert.ErrorIs(t, err, ErrPackSizeNotPositive)
+	})
+
+	t.Run("order too large", func(t *testing.T) {
+		_, err := Calculate(MaxOrder+1, []PackSize{250})
+		assert.ErrorIs(t, err, ErrOrderTooLarge)
+	})
+
+	t.Run("pack size too large", func(t *testing.T) {
+		_, err := Calculate(100, []PackSize{MaxPackSize + 1})
+		assert.ErrorIs(t, err, ErrPackSizeTooLarge)
+	})
+
+	t.Run("too many pack sizes", func(t *testing.T) {
+		sizes := make([]PackSize, MaxPackSizesCount+1)
+		for i := range sizes {
+			sizes[i] = PackSize(i + 1) // делаем уникальными
+		}
+		_, err := Calculate(100, sizes)
+		assert.ErrorIs(t, err, ErrTooManyPackSizes)
+	})
+}
+
+func TestNewPackSize(t *testing.T) {
+	t.Run("valid", func(t *testing.T) {
+		s, err := NewPackSize(250)
+		require.NoError(t, err)
+		assert.Equal(t, PackSize(250), s)
+	})
+
+	t.Run("zero rejected", func(t *testing.T) {
+		_, err := NewPackSize(0)
+		assert.ErrorIs(t, err, ErrPackSizeNotPositive)
+	})
+
+	t.Run("negative rejected", func(t *testing.T) {
+		_, err := NewPackSize(-5)
+		assert.ErrorIs(t, err, ErrPackSizeNotPositive)
+	})
+
+	t.Run("too large rejected", func(t *testing.T) {
+		_, err := NewPackSize(MaxPackSize + 1)
+		assert.ErrorIs(t, err, ErrPackSizeTooLarge)
+	})
+
+	t.Run("max allowed", func(t *testing.T) {
+		s, err := NewPackSize(MaxPackSize)
+		require.NoError(t, err)
+		assert.Equal(t, PackSize(MaxPackSize), s)
 	})
 }

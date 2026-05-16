@@ -116,3 +116,19 @@ func TestMethodNotAllowed(t *testing.T) {
 	defer resp.Body.Close()
 	assert.Equal(t, http.StatusMethodNotAllowed, resp.StatusCode)
 }
+
+func TestRequestTooLarge(t *testing.T) {
+	srv, _ := newTestServer(t)
+
+	huge := bytes.Repeat([]byte("x"), 70*1024)
+	body := []byte(`{"order":12001,"junk":"`)
+	body = append(body, huge...)
+	body = append(body, `"}`...)
+
+	resp, err := http.Post(srv.URL+"/api/calculate",
+		"application/json", bytes.NewReader(body))
+	require.NoError(t, err)
+	defer resp.Body.Close()
+
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+}

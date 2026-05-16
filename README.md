@@ -116,10 +116,31 @@ non-canonical sets. Example: `sizes=[23, 31, 53]`, `order=263`. Greedy
 picks `5×53=265` (overshoot 2, 5 packs). DP finds `2×23 + 7×31 = 263`
 (overshoot 0, 9 packs) — better by rule #2 which takes precedence.
 
-Time/space: `O((order + maxSize) × |sizes|)`. For very large orders
-(e.g. `10^9`) this becomes memory-bound; a production version would
-handle the bulk greedily with the largest pack and DP only the
-remainder.
+Time/space: `O((order + maxSize) × |sizes|)`. To keep this bounded,
+inputs are size checked - see the **Input limits** section below. For
+orders larger than the cap, we would chunk: greedy fill with the 
+largest pack, then DP the remainder.
+
+## Input limits
+
+To keep memory and CPU bounded on the small Fly.io VM, all inputs are
+size checked at the domain layer with HTTP-level body limits on top:
+
+| Limit | Value | Where enforced |
+|-------|-------|----------------|
+| `MaxOrder` | 1,000,000 | `packs.Calculate` |
+| `MaxPackSize` | 1,000,000 | `packs.NewPackSize`, `packs.ValidatePackSizes` |
+| `MaxPackSizesCount` | 100 | `packs.ValidatePackSizes` |
+| Request body | 64 KB | `http.MaxBytesReader` in `decodeJSON` |
+| `ReadTimeout` / `WriteTimeout` | 10 s | `cmd/server/main.go` |
+| `IdleTimeout` | 60 s | `cmd/server/main.go` |
+
+Values are sized so that the DP horizon (`order + maxPackSize`) keeps
+peak memory under ~32 MB, leaving headroom on a 256 MB VM. Violations
+return `400 Bad Request` with sentinel error wrapped.
+
+`json.Decoder.DisallowUnknownFields()` rejects unrecognised JSON keys
+so client typos surface immediately rather than silently no-op.
 
 ## Storage
 

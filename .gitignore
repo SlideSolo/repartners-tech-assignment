@@ -6,6 +6,8 @@
 backend/server
 backend/coverage.out
 
+**/.vite/
+
 frontend/node_modules/
 frontend/dist/
 
