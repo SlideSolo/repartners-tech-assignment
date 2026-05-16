@@ -1,6 +1,6 @@
 module github.com/SlideSolo/repartners-tech-assignment/backend
 
-go 1.26.1
+go 1.26.3
 
 require github.com/stretchr/testify v1.11.1
 

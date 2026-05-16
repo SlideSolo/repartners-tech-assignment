@@ -19,7 +19,7 @@ func NewHandler(repo packs.PackSizeRepository) *Handler {
 }
 
 // GET /api/pack-sizes
-func (h *Handler) GetPackSizes(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) GetPackSizes(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, toPackSizesDTO(h.repo.Get()))
 }
 

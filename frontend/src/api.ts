@@ -42,11 +42,11 @@ async function request<T>(
 }
 
 export function getPackSizes(): Promise<PackSizesResponse> {
-    return request<PackSizesResponse>('/api/pack-sizes');
+    return request<PackSizesResponse>('/api/v1/pack-sizes');
 }
 
 export function updatePackSizes(sizes: number[]): Promise<PackSizesResponse> {
-    return request<PackSizesResponse>('/api/pack-sizes', {
+    return request<PackSizesResponse>('/api/v1/pack-sizes', {
         method: 'PUT',
         body: JSON.stringify({ sizes }),
     });
@@ -54,7 +54,7 @@ export function updatePackSizes(sizes: number[]): Promise<PackSizesResponse> {
 
 export function calculate(order: number): Promise<CalculateResponse> {
     const body: CalculateRequest = { order };
-    return request<CalculateResponse>('/api/calculate', {
+    return request<CalculateResponse>('/api/v1/calculate', {
         method: 'POST',
         body: JSON.stringify(body),
     });

@@ -1,3 +1,5 @@
+// Command server runs the pack calculator HTTP service:
+// serves /api/v1/* JSON endpoints and the embedded React UI
 package main
 
 import (
@@ -7,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -30,14 +33,21 @@ const (
 var embeddedWeb embed.FS
 
 func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+		Level: slog.LevelInfo,
+	}))
+	slog.SetDefault(logger)
+
 	initial, err := parsePackSizes(getEnv("PACK_SIZES", defaultPackSizes))
 	if err != nil {
-		log.Fatalf("invalid PACK_SIZES: %v", err)
+		slog.Error("invalid PACK_SIZES", "error", err)
+		os.Exit(1)
 	}
 
 	repo, err := memory.NewPackSizeRepository(initial)
 	if err != nil {
-		log.Fatalf("repository init: %v", err)
+		slog.Error("repository init: %v", "error", err)
+		os.Exit(1)
 	}
 
 	router := httpapi.NewRouter(httpapi.NewHandler(repo), webDistFS())
@@ -52,9 +62,10 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("listening on %s", addr)
+		slog.Info("listening", "addr", addr)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("server error: %v", err)
+			slog.Error("server error", "error", err)
+			os.Exit(1)
 		}
 	}()
 
@@ -65,10 +76,10 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {
-		log.Printf("shutdown error: %v", err)
+		slog.Error("shutdown error", "error", err)
 	}
 
-	log.Print("shutdown complete")
+	slog.Info("shutdown complete")
 }
 
 func webDistFS() fs.FS {

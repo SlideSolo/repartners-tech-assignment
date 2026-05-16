@@ -1,6 +1,12 @@
+// Package httpapi exposes the pack calculator over HTTP: handlers,
+// router, middleware, and JSON DTOs
 package httpapi
 
-import "github.com/SlideSolo/repartners-tech-assignment/backend/internal/domain/packs"
+import (
+	"sort"
+
+	"github.com/SlideSolo/repartners-tech-assignment/backend/internal/domain/packs"
+)
 
 type packSizesDTO struct {
 	Sizes []int `json:"sizes"`
@@ -11,6 +17,7 @@ func toPackSizesDTO(sizes []packs.PackSize) packSizesDTO {
 	for i, s := range sizes {
 		out[i] = int(s)
 	}
+	sort.Ints(out)
 	return packSizesDTO{Sizes: out}
 }
 
