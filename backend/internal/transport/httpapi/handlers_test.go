@@ -26,9 +26,9 @@ func newTestServer(t *testing.T) (*httptest.Server, *memory.PackSizeRepository) 
 func TestGetPackSizes(t *testing.T) {
 	srv, _ := newTestServer(t)
 
-	resp, err := http.Get(srv.URL + "/api/pack-sizes")
+	resp, err := http.Get(srv.URL + "/api/v1/pack-sizes")
 	require.NoError(t, err)
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	var body struct {
@@ -42,10 +42,10 @@ func TestUpdatePackSizes(t *testing.T) {
 	t.Run("valid replacement", func(t *testing.T) {
 		srv, repo := newTestServer(t)
 		body, _ := json.Marshal(map[string][]int{"sizes": {100, 200, 300}})
-		req, _ := http.NewRequest(http.MethodPut, srv.URL+"/api/pack-sizes", bytes.NewReader(body))
+		req, _ := http.NewRequest(http.MethodPut, srv.URL+"/api/v1/pack-sizes", bytes.NewReader(body))
 		resp, err := http.DefaultClient.Do(req)
 		require.NoError(t, err)
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 		assert.Equal(t, []packs.PackSize{100, 200, 300}, repo.Get())
@@ -54,20 +54,20 @@ func TestUpdatePackSizes(t *testing.T) {
 	t.Run("rejects duplicates with 400", func(t *testing.T) {
 		srv, _ := newTestServer(t)
 		body, _ := json.Marshal(map[string][]int{"sizes": {250, 250}})
-		req, _ := http.NewRequest(http.MethodPut, srv.URL+"/api/pack-sizes", bytes.NewReader(body))
+		req, _ := http.NewRequest(http.MethodPut, srv.URL+"/api/v1/pack-sizes", bytes.NewReader(body))
 		resp, err := http.DefaultClient.Do(req)
 		require.NoError(t, err)
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 
 		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 	})
 
 	t.Run("rejects malformed json with 400", func(t *testing.T) {
 		srv, _ := newTestServer(t)
-		req, _ := http.NewRequest(http.MethodPut, srv.URL+"/api/pack-sizes", bytes.NewReader([]byte("not json")))
+		req, _ := http.NewRequest(http.MethodPut, srv.URL+"/api/v1/pack-sizes", bytes.NewReader([]byte("not json")))
 		resp, err := http.DefaultClient.Do(req)
 		require.NoError(t, err)
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 
 		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 	})
@@ -77,9 +77,9 @@ func TestCalculate(t *testing.T) {
 	t.Run("happy path order 12001", func(t *testing.T) {
 		srv, _ := newTestServer(t)
 		body, _ := json.Marshal(map[string]int{"order": 12001})
-		resp, err := http.Post(srv.URL+"/api/calculate", "application/json", bytes.NewReader(body))
+		resp, err := http.Post(srv.URL+"/api/v1/calculate", "application/json", bytes.NewReader(body))
 		require.NoError(t, err)
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 		var got struct {
@@ -101,19 +101,19 @@ func TestCalculate(t *testing.T) {
 	t.Run("rejects negative order with 400", func(t *testing.T) {
 		srv, _ := newTestServer(t)
 		body, _ := json.Marshal(map[string]int{"order": -1})
-		resp, err := http.Post(srv.URL+"/api/calculate", "application/json", bytes.NewReader(body))
+		resp, err := http.Post(srv.URL+"/api/v1/calculate", "application/json", bytes.NewReader(body))
 		require.NoError(t, err)
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 	})
 }
 
 func TestMethodNotAllowed(t *testing.T) {
 	srv, _ := newTestServer(t)
-	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/pack-sizes", nil)
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/v1/pack-sizes", nil)
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	assert.Equal(t, http.StatusMethodNotAllowed, resp.StatusCode)
 }
 
@@ -125,10 +125,10 @@ func TestRequestTooLarge(t *testing.T) {
 	body = append(body, huge...)
 	body = append(body, `"}`...)
 
-	resp, err := http.Post(srv.URL+"/api/calculate",
+	resp, err := http.Post(srv.URL+"/api/v1/calculate",
 		"application/json", bytes.NewReader(body))
 	require.NoError(t, err)
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 }

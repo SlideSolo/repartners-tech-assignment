@@ -1,3 +1,5 @@
+// Package memory provides an in memory implementation of the
+// PackSizeRepository from the domain/packs package
 package memory
 
 import (

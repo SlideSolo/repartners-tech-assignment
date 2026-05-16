@@ -56,26 +56,26 @@ npm run dev                 # http://localhost:5173, proxies /api to :8080
 | Method | Path | Description |
 |--------|------|-------------|
 | `GET`  | `/healthz` | Health check |
-| `GET`  | `/api/pack-sizes` | Current allowed pack sizes |
-| `PUT`  | `/api/pack-sizes` | Replace the pack-size list |
-| `POST` | `/api/calculate` | Calculate optimal packs for an order |
+| `GET`  | `/api/v1/pack-sizes` | Current allowed pack sizes |
+| `PUT`  | `/api/v1/pack-sizes` | Replace the pack-size list |
+| `POST` | `/api/v1/calculate` | Calculate optimal packs for an order |
 
 ### Examples
 
 ```bash
 # Current sizes
-curl https://repartners-pack-calc.fly.dev/api/pack-sizes
+curl https://repartners-pack-calc.fly.dev/api/v1/pack-sizes
 # {"sizes":[250,500,1000,2000,5000]}
 
 # Calculate for 12001 items
-curl -X POST https://repartners-pack-calc.fly.dev/api/calculate \
+curl -X POST https://repartners-pack-calc.fly.dev/api/v1/calculate \
   -H "Content-Type: application/json" \
   -d '{"order":12001}'
 # {"packs":[{"size":5000,"count":2},{"size":2000,"count":1},
 #  {"size":250,"count":1}],"totalItems":12250,"totalPacks":4}
 
 # Replace sizes
-curl -X PUT https://repartners-pack-calc.fly.dev/api/pack-sizes \
+curl -X PUT https://repartners-pack-calc.fly.dev/api/v1/pack-sizes \
   -H "Content-Type: application/json" \
   -d '{"sizes":[100,200,500]}'
 # {"sizes":[100,200,500]}
@@ -87,7 +87,7 @@ Validation failures from the domain layer map to `400 Bad Request`
 with a JSON body `{"error": "..."}`. Example:
 
 ```bash
-curl -X POST .../api/calculate -d '{"order":-1}'
+curl -X POST .../api/v1/calculate -d '{"order":-1}'
 # 400 Bad Request
 # {"error":"order cannot be negative: got -1"}
 ```
@@ -154,8 +154,50 @@ the `PACK_SIZES` env var on startup.
 - `PackSizeRepository` is an interface; swapping in a Postgres
   implementation later is a one line change in `cmd/server/main.go`.
 
-Trade-off: changes via `PUT /api/pack-sizes` are lost on container
+Trade-off: changes via `PUT /api/v1/pack-sizes` are lost on container
 restart. The seed from `PACK_SIZES` is always present.
+
+## Observability
+
+All output is structured JSON via `log/slog` to stdout
+Every request is wrapped in middleware:
+
+```json
+{"time":"...","level":"INFO","msg":"http request",
+ "method":"GET","path":"/api/v1/pack-sizes","status":200,
+ "duration_ms":1,"request_id":"a3f1c84b..."}
+```
+
+The middleware chain (outer to inner):
+
+1. **Recovery** - recovers from `panic`, logs the stack, returns 500.
+2. **RequestID** - generates an 8-byte hex ID (for the inbound
+   `X-Request-ID`), echoes it in the response header, makes it
+   available via `RequestIDFrom(ctx)` for handlers.
+3. **AccessLog** - emits the line above on every request.
+4. **SecurityHeaders** - adds the security headers below.
+
+## Security headers
+
+Every response carries:
+
+| Header | Value | Purpose |
+|--------|-------|---------|
+| `X-Content-Type-Options` | `nosniff` | block MIME-type sniffing |
+| `X-Frame-Options` | `DENY` | clickjacking |
+| `Referrer-Policy` | `no-referrer` | leak prevention |
+| `Content-Security-Policy` | `default-src 'self'` | XSS hardening for the embedded SPA |
+
+HSTS is handled by Fly.io's terminating proxy (`force_https = true` in
+`fly.toml`).
+
+## API versioning
+
+All endpoints live under `/api/v1/`. The `v1` segment is the contract
+boundary: a breaking change (e.g., renaming a JSON field) would mount
+the new shape under `/api/v2/` and keep `/v1` running until clients
+migrate. `/healthz` is intentionally unversioned - it's infrastructure,
+not part of the API contract.
 
 ## Testing
 
@@ -174,14 +216,17 @@ What's covered:
 - **HTTP layer** — end-to-end integration via `httptest.NewServer`:
   status codes, error mapping, method-not-allowed.
 
-`go vet ./...` and the race detector run in CI on every push and PR.
+CI runs `go test -race`, `govulncheck`, and `golangci-lint` (errcheck,
+staticcheck, gosec, ineffassign, unused, misspell, revive) on every
+push and PR. Config: `backend/.golangci.yml`.
 
 ## Deployment
 
 Auto-deploys to Fly.io on push to `main`:
 
-- `.github/workflows/ci-cd.yml` runs `go test -race` and `go vet`,
-  then `flyctl deploy --remote-only` if tests pass.
+- `.github/workflows/ci-cd.yml` runs tests, vulnerability scan, and
+  linters; deploy goes through the Fly-generated workflow
+  (`.github/workflows/fly-deploy.yml`).
 - `fly.toml` defines a 256 MB shared-CPU VM in `ams` with
   `auto_stop_machines = 'stop'` — the machine sleeps when idle to
   conserve free-tier credits.

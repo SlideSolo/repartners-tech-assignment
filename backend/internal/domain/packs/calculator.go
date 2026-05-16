@@ -1,3 +1,5 @@
+// Package packs contains the pack calculator domain: pack size value
+// object, the DP based calculator, and the repository contract
 package packs
 
 import (
